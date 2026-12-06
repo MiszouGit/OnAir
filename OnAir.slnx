@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OnAir.Config/OnAir.Config.csproj" />
+    <Project Path="src/OnAir.Core/OnAir.Core.csproj" />
+    <Project Path="src/OnAir.Service/OnAir.Service.csproj" />
+  </Folder>
+</Solution>
