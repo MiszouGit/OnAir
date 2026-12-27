@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using OnAir.Core.Tuya;
 
 namespace OnAir.Core.Settings;
@@ -18,7 +19,15 @@ public sealed class OnAirSettings
 	public string? ProtectedPassword { get; set; }
 
 	/// <summary>Last token the config app obtained, so the service doesn't have to sign in again straight away.</summary>
-	public TuyaToken? Token { get; set; }
+	[JsonIgnore]
+	public TuyaToken? Token
+	{
+		get => TokenProtector.Unprotect( ProtectedToken );
+		set => ProtectedToken = value is null ? null : TokenProtector.Protect( value );
+	}
+
+	/// <summary>How <see cref="Token"/> is saved: DPAPI (machine scope) encrypted, like the password.</summary>
+	public string? ProtectedToken { get; set; }
 
 	/// <summary>Devices to switch on while the webcam is in use.</summary>
 	public List<SelectedDevice> Devices { get; set; } = [];

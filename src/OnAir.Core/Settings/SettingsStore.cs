@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using OnAir.Core.Tuya;
 
 namespace OnAir.Core.Settings;
 
@@ -8,14 +9,22 @@ namespace OnAir.Core.Settings;
 /// Settings and status files in %ProgramData%\OnAir, shared between the config app (the signed-in user)
 /// and the service (LocalSystem).
 /// </summary>
+/// <remarks>
+/// The service must only ever write to <see cref="DataDirectory"/>, which users can't change. Users can write
+/// to <see cref="SettingsDirectory"/>, so if the service wrote there, a link planted by a user could redirect
+/// it to a protected file. install-service.ps1 sets the permissions.
+/// </remarks>
 public static class SettingsStore
 {
 	public static string DataDirectory { get; } =
 		Path.Combine( Environment.GetFolderPath( Environment.SpecialFolder.CommonApplicationData ), "OnAir" );
 
-	public static string SettingsPath { get; } = Path.Combine( DataDirectory, "settings.json" );
+	/// <summary>Written by the config app only; the service just reads from it.</summary>
+	public static string SettingsDirectory { get; } = Path.Combine( DataDirectory, "Settings" );
+
+	public static string SettingsPath { get; } = Path.Combine( SettingsDirectory, "settings.json" );
+	public static string DeviceCachePath { get; } = Path.Combine( SettingsDirectory, "devices.json" );
 	public static string StatusPath { get; } = Path.Combine( DataDirectory, "status.json" );
-	public static string DeviceCachePath { get; } = Path.Combine( DataDirectory, "devices.json" );
 
 	private static readonly JsonSerializerOptions Json = new( JsonSerializerDefaults.Web ) { WriteIndented = true };
 
@@ -75,7 +84,7 @@ public static class SettingsStore
 
 	private static void WriteAtomic<T>( string path, T value )
 	{
-		Directory.CreateDirectory( DataDirectory );
+		Directory.CreateDirectory( Path.GetDirectoryName( path )! );
 		var temp = path + ".tmp";
 		File.WriteAllText( temp, Serialize( value ) );
 		File.Move( temp, path, overwrite: true );
@@ -96,4 +105,30 @@ public static class PasswordProtector
 
 	public static string Unprotect( string protectedPassword ) =>
 		Encoding.UTF8.GetString( ProtectedData.Unprotect( Convert.FromBase64String( protectedPassword ), Entropy, DataProtectionScope.LocalMachine ) );
+}
+
+/// <summary>Encrypts the access and refresh tokens the same way, since they give the same control over the devices.</summary>
+public static class TokenProtector
+{
+	private static readonly byte[] Entropy = "OnAir.SmartLife.Token.v1"u8.ToArray();
+
+	public static string Protect( TuyaToken token ) =>
+		Convert.ToBase64String( ProtectedData.Protect( JsonSerializer.SerializeToUtf8Bytes( token ), Entropy, DataProtectionScope.LocalMachine ) );
+
+	/// <summary>Null if there's no token or it can't be decrypted; the caller then signs in with the password.</summary>
+	public static TuyaToken? Unprotect( string? protectedToken )
+	{
+		if ( string.IsNullOrEmpty( protectedToken ) )
+			return null;
+
+		try
+		{
+			return JsonSerializer.Deserialize<TuyaToken>(
+				ProtectedData.Unprotect( Convert.FromBase64String( protectedToken ), Entropy, DataProtectionScope.LocalMachine ) );
+		}
+		catch ( Exception ex ) when ( ex is CryptographicException or FormatException or JsonException )
+		{
+			return null;
+		}
+	}
 }

@@ -20,8 +20,9 @@ TestResults/
 coverage*.xml
 
 # Runtime state copied from %ProgramData%\OnAir: holds the Tuya account,
-# DPAPI-encrypted password and access token. Never commit.
+# DPAPI-encrypted password and tokens, and the device list. Never commit.
 settings.json
+devices.json
 status.json
 
 # OS files
